@@ -1,0 +1,113 @@
+<!-- Repo structure for GitHub Pages: place all files exactly as structured below.
+Create a new GitHub repo named: mini-sudoku-solver
+Upload these files, enable GitHub Pages → Deploy from branch → main → root.
+Then your URL will be: https://sidshende.github.io/mini-sudoku-solver/ -->
+
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini 6x6 Sudoku Solver</title>
+  <style>
+    body { font-family: Arial; padding: 20px; background: #f0f0f0; }
+    #video, #canvas { width: 300px; border: 1px solid #333; }
+    .btn { padding: 10px 15px; background: black; color: white; border: none; margin-top: 10px; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.0.2/dist/tesseract.min.js"></script>
+</head>
+<body>
+  <h2>Mini 6x6 Sudoku Solver</h2>
+  <video id="video" autoplay></video><br>
+  <button class="btn" onclick="capture()">Capture Sudoku</button>
+  <canvas id="canvas"></canvas>
+  <pre id="log"></pre>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const log = document.getElementById('log');
+const ctx = canvas.getContext('2d');
+
+navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+  video.srcObject = stream;
+});
+
+function capture() {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0);
+  processImage();
+}
+
+async function processImage() {
+  log.textContent = "Scanning...";
+  const cellW = canvas.width / 6;
+  const cellH = canvas.height / 6;
+
+  let grid = Array.from({ length: 6 }, () => Array(6).fill(0));
+
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 6; c++) {
+      const cell = ctx.getImageData(c * cellW, r * cellH, cellW, cellH);
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = cellW;
+      offCanvas.height = cellH;
+      offCanvas.getContext('2d').putImageData(cell, 0, 0);
+
+      const dataUrl = offCanvas.toDataURL("image/png");
+      const result = await Tesseract.recognize(dataUrl, 'eng');
+      let digit = result.data.text.replace(/\D/g, "");
+      grid[r][c] = digit ? parseInt(digit) : 0;
+    }
+  }
+
+  log.textContent = "Grid detected:\n" + JSON.stringify(grid);
+  solveSudoku(grid);
+  log.textContent += "\nSolved:\n" + JSON.stringify(grid);
+  drawSolved(grid);
+}
+
+function solveSudoku(board) {
+  function valid(r,c,n) {
+    for (let i=0;i<6;i++) if (board[r][i]==n || board[i][c]==n) return false;
+    const br = Math.floor(r/2)*2;
+    const bc = Math.floor(c/3)*3;
+    for (let i=0;i<2;i++) for (let j=0;j<3;j++) if (board[br+i][bc+j]==n) return false;
+    return true;
+  }
+  function solve() {
+    for (let r=0;r<6;r++){
+      for (let c=0;c<6;c++){
+        if (!board[r][c]){
+          for (let n=1;n<=6;n++){
+            if (valid(r,c,n)){
+              board[r][c]=n;
+              if (solve()) return true;
+              board[r][c]=0;
+            }
+          }
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  solve();
+}
+
+function drawSolved(board) {
+  ctx.font = "30px Arial";
+  ctx.fillStyle = "red";
+  const cellW = canvas.width / 6;
+  const cellH = canvas.height / 6;
+  for (let r=0;r<6;r++){
+    for (let c=0;c<6;c++){
+      ctx.fillText(board[r][c], c*cellW + 15, r*cellH + 40);
+    }
+  }
+}
+</script>
+</body>
+</html>
